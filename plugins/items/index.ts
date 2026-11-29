@@ -82,7 +82,10 @@ const routes: FastifyPluginAsyncTypebox = async (fastify) => {
 
       // Delete all tuples
       const tuples = await readAllTuples({ object: `item:${_id}` });
-      if (tuples.length) await openFga.deleteTuples(tuples.map((t) => t.key));
+      const keys = tuples.map((t) => t.key);
+      for (let i = 0; i < keys.length; i += 100) {
+        await openFga.deleteTuples(keys.slice(i, i + 100));
+      }
 
       return { _id };
     },
