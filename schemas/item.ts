@@ -5,3 +5,7 @@ export const Item = Type.Object({
 });
 
 export type ItemType = Static<typeof Item>;
+
+export const ItemParams = Type.Object({
+  _id: Type.String({ pattern: "^[0-9a-fA-F]{24}$" }), // a valid ObjectId
+});

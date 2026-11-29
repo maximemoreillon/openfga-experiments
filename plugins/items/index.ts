@@ -1,22 +1,19 @@
-import type { FastifyInstance } from "fastify";
 import viewers from "./viewers.ts";
 import openFga from "../../openfga/client.ts";
-import { Item, type ItemType } from "../../schemas/items.ts";
+import { Item, ItemParams } from "../../schemas/item.ts";
 import { ObjectId } from "@fastify/mongodb";
 import requirePermission from "../../utils/requirePermission.ts";
+import readAllTuples from "../../utils/readAllTuples.ts";
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 
-async function routes(fastify: FastifyInstance) {
+const routes: FastifyPluginAsyncTypebox = async (fastify) => {
   if (!fastify.mongo.db) throw new Error("MongoDB unavailable");
 
   fastify.register(viewers, { prefix: "/:_id/viewers" });
 
   const collection = fastify.mongo.db.collection("items");
 
-  const schema = {
-    body: Item,
-  };
-
-  fastify.post<{ Body: ItemType }>("/", { schema }, async (request, reply) => {
+  fastify.post("/", { schema: { body: Item } }, async (request, reply) => {
     const {
       user,
       body: { name },
@@ -46,7 +43,7 @@ async function routes(fastify: FastifyInstance) {
     return { insertedId };
   });
 
-  fastify.get("/", async (request, reply) => {
+  fastify.get("/", async (request) => {
     const { user } = request;
 
     const { objects } = await openFga.listObjects({
@@ -58,9 +55,12 @@ async function routes(fastify: FastifyInstance) {
     return await collection.find({ _id: { $in: ids } }).toArray();
   });
 
-  fastify.get<{ Params: { _id: string } }>(
+  fastify.get(
     "/:_id",
-    { preHandler: requirePermission("can_view", "item") },
+    {
+      preHandler: requirePermission("can_view", "item"),
+      schema: { params: ItemParams },
+    },
     async (request, reply) => {
       const { _id } = request.params;
 
@@ -68,21 +68,25 @@ async function routes(fastify: FastifyInstance) {
     },
   );
 
-  fastify.delete<{ Params: { _id: string } }>(
+  fastify.delete(
     "/:_id",
-    { preHandler: requirePermission("can_delete", "item") },
+    {
+      preHandler: requirePermission("can_delete", "item"),
+      schema: { params: ItemParams },
+    },
 
-    async (request, reply) => {
+    async (request) => {
       const { _id } = request.params;
 
       await collection.deleteOne({ _id: new ObjectId(_id) });
+
       // Delete all tuples
-      const { tuples } = await openFga.read({ object: `item:${_id}` });
+      const tuples = await readAllTuples({ object: `item:${_id}` });
       if (tuples.length) await openFga.deleteTuples(tuples.map((t) => t.key));
 
       return { _id };
     },
   );
-}
+};
 
 export default routes;
